@@ -24,7 +24,9 @@ It is an internship take-home (about 3-4 hours). The goal is a tool that works r
 │  ├─ models.py          # Pydantic request/response models
 │  ├─ gemini.py          # prompt building + Gemini call + validation/retry
 │  ├─ tests/test_api.py  # pytest with Gemini mocked
-│  ├─ requirements.txt
+│  ├─ pytest.ini
+│  ├─ requirements.txt   # runtime deps (used by Render)
+│  ├─ requirements-dev.txt  # + pytest, httpx
 │  └─ .env.example
 └─ frontend/
    ├─ app/
@@ -42,7 +44,7 @@ Backend (http://localhost:8000):
 cd backend
 py -3.13 -m venv .venv          # Windows: use the py launcher (plain `python` on this PC is MSYS2)
 .venv\Scripts\activate          # Windows  (macOS/Linux: python3 -m venv .venv && source .venv/bin/activate)
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 copy .env.example .env          # then add your GEMINI_API_KEY  (macOS/Linux: cp)
 uvicorn main:app --reload --port 8000
 pytest                          # run backend tests
@@ -75,6 +77,8 @@ npm run dev
 
 ## Security rules
 - Never put API keys in code, the frontend or the repo. The Gemini key lives only in backend env vars.
+- Never print, log or echo the value of `GEMINI_API_KEY` (not even in tool output). Check only that it is set.
+- Before every commit: confirm no `.env` file is staged and scan the staged diff for keys (`AIza...`). A local `.git/hooks/pre-commit` hook also blocks both. Never push unless asked.
 - `.env`, `.env.local` and `.venv/` must be in `.gitignore`. Commit only `.env.example` files with placeholder values.
 - CORS allows only the origins in `ALLOWED_ORIGINS` (local dev + production frontend URL). No `*`.
 - Validate and length-limit all user input on the backend. Treat user text as data in the prompt, not as instructions.
