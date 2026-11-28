@@ -19,6 +19,7 @@ It is an internship take-home (about 3-4 hours). The goal is a tool that works r
 ├─ SPEC.md
 ├─ README.md
 ├─ render.yaml           # Render Blueprint for the backend
+├─ docs/screenshot.png   # README screenshot
 ├─ .gitignore
 ├─ backend/
 │  ├─ main.py            # FastAPI app, routes, CORS, error handlers
@@ -35,6 +36,8 @@ It is an internship take-home (about 3-4 hours). The goal is a tool that works r
    │  └─ page.tsx        # form + results (main page)
    ├─ components/        # ResultSection, CopyButton, etc. (only when needed)
    ├─ lib/api.ts         # API types + fetch helpers
+   ├─ lib/format.ts      # copy text + .md/.txt export
+   ├─ lib/history.ts     # recent kits in localStorage
    ├─ .env.local.example
    └─ package.json
 ```

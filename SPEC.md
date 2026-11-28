@@ -192,13 +192,13 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - [x] Export as `.md` / `.txt`
 - [x] History in `localStorage` (last 10)
 - [x] Platform variants (Shorts title, Instagram caption)
-- [ ] Deploy and test live (all four extras were built together, then deployed once)
+- [x] Deploy and test live (all four extras were built together, then deployed once)
 - **Done when:** each finished extra works live. Unfinished ones go in "what I'd add next".
 
 ### Phase 7: README, final testing, recording (~30 min)
-- [ ] Run through the edge-case list in section 5 on the live site
-- [ ] Full README: features, screenshots/GIF, setup, env vars, architecture, deployment notes
-- [ ] "How I built it" and "What I'd add next" sections
+- [x] Run through the edge-case list in section 5 on the live site
+- [x] Full README: features, screenshot, setup, env vars, architecture, deployment notes
+- [x] "How I built it" and "What I'd add next" sections
 - [ ] 1-2 min screen recording
 - **Done when:** the repo, live link and recording are ready to submit.
 
@@ -229,4 +229,7 @@ Render start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (root direc
   Fixed: hashtag regenerate dropped all core tags (#lofi, #monsoon); it now keeps the strongest few.
 - 2026-11-28: Phase 6: Context box (lyrics/synopsis/artist, ≤2000 chars), Shorts title + Instagram caption (new `platform` section, regenerable, `#Shorts` enforced), .md/.txt export in the browser, history of last 10 kits in localStorage (restore, survives reload, corrupt data ignored).
   Verified locally: 44 pytest, browser suites Phase 3 19/19, Phase 5 21/21, Phase 6 25/25. Real call: with context the kit used the artist name and chorus; without it, none.
-  Added after a real Gemini 503 ("high demand") during testing: one automatic retry for temporary server errors. Live deploy pending.
+  Added after a real Gemini 503 ("high demand") during testing: one automatic retry for temporary server errors. Live after redeploy: Phase 6 suite 25/25 on the live site.
+- 2026-11-28: Phase 7: Full README (features, how it works, run locally, API, deployment, testing, how I built it, what's next) + `docs/screenshot.png` from the live site.
+  Final live testing: edge cases 9/9 (1-word, 200-char, emoji/Hindi topic, injection via topic and context, Hinglish, empty, oversized context, bad enum), browser suites Phase 3 19/19, Phase 5 21/21, Phase 6 25/25.
+  Left for the user: the 1-2 min screen recording, and making the GitHub repo public before submitting.
