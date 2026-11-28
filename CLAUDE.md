@@ -55,7 +55,9 @@ cd frontend
 npm install
 copy .env.local.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm run dev
+npm run lint; npx tsc --noEmit     # checks before committing
 ```
+If the dev server serves stale CSS or code after edits, stop it, delete `frontend/.next` (Turbopack's persistent cache) and restart. On Windows, check port 3000 is actually free after stopping it.
 
 ## Environment variables
 | Where | Name | Example |

@@ -163,9 +163,9 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - **Done when:** `pytest` passes, and a real `curl` returns a valid kit for 3 different inputs.
 
 ### Phase 3: Frontend core (~60 min)
-- [ ] `lib/api.ts`: types + `generate()` helper
-- [ ] Form (topic, content type, tone), validation, disabled state
-- [ ] Result cards with Copy buttons, loading state, error banner
+- [x] `lib/api.ts`: types + `generate()` helper
+- [x] Form (topic, content type, tone), validation, disabled state
+- [x] Result cards with Copy buttons, loading state, error banner
 - **Done when:** the full flow works locally, including an error case (backend stopped).
 
 ### Phase 4: Deploy core version + minimal README (~30 min)
@@ -215,3 +215,6 @@ Render start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (root direc
 - 2026-11-28: Phase 2: `/api/generate` with Gemini structured output (`google-genai` 3.6.1, `gemini-3.5-flash-lite`), auto-fix + 1 retry, flat `{detail}` errors, 17 mocked pytest tests (all pass).
   Live: 10+ real calls, ~2 s each, titles 30-65 chars. Injection, emoji/Hindi topic, 200-char topic, empty topic, missing/invalid key all handled.
   Found and fixed: the model tagged songs "Official Music Video". Safety block and 429 are tested with a fake client only, not triggered live.
+- 2026-11-28: Phase 3: Single-page UI (dark theme): topic + pill selectors, result cards with Copy, spinner/skeleton loading, error banner that keeps old results. `lib/api.ts` maps every failure to a friendly message.
+  Verified with a headless Edge script (19/19 checks): real generation, clipboard, Enter-to-submit, network failure, backend error, mobile 390px. tsc, lint and build pass.
+  Gotcha: Turbopack's persistent dev cache served a stale `globals.css`; fixed by deleting `frontend/.next`.
