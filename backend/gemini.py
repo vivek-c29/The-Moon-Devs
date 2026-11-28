@@ -5,7 +5,7 @@ import logging
 import os
 import re
 
-import httpx
+import httpx2  # google-genai 3.x sends requests with httpx2 (not httpx), so its errors come from here
 from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
@@ -145,10 +145,10 @@ def _call_gemini(prompt: str) -> str:
     except errors.ServerError as e:
         logger.error("Gemini server error %s: %s", e.code, e.message)
         raise GenerationError(502, "The AI service had a problem. Please try again.")
-    except httpx.TimeoutException:
+    except httpx2.TimeoutException:
         logger.error("Gemini call timed out")
         raise GenerationError(504, "The AI took too long. Please try again.")
-    except httpx.HTTPError as e:
+    except httpx2.HTTPError as e:
         logger.error("Network error calling Gemini: %s", e)
         raise GenerationError(502, "The AI service had a problem. Please try again.")
 

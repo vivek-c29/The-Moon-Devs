@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from google.genai import errors
@@ -169,6 +170,19 @@ def test_gemini_rate_limit_returns_429(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gemini, "_get_client", lambda: fake_client(error=error))
     res = client.post("/api/generate", json=VALID_REQUEST)
     assert res.status_code == 429
+
+
+def test_gemini_timeout_returns_504(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gemini, "_get_client", lambda: fake_client(error=httpx2.ReadTimeout("timed out")))
+    res = client.post("/api/generate", json=VALID_REQUEST)
+    assert res.status_code == 504
+    assert res.json() == {"detail": "The AI took too long. Please try again."}
+
+
+def test_gemini_network_error_returns_502(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gemini, "_get_client", lambda: fake_client(error=httpx2.ConnectError("no route")))
+    res = client.post("/api/generate", json=VALID_REQUEST)
+    assert res.status_code == 502
 
 
 def test_prompt_injection_cannot_close_input_tag() -> None:

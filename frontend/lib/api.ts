@@ -36,6 +36,13 @@ export const TOPIC_MAX_LENGTH = 200;
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const TIMEOUT_MS = 90_000; // generous, so a free-tier server cold start (~60 s) doesn't time out
 
+/** Fire-and-forget request that wakes the free-tier backend while the user is still typing. */
+export function warmUpServer(): void {
+  fetch(`${API_URL}/health`).catch(() => {
+    // Ignore: this is only a warm-up. Real errors are shown when the user clicks Generate.
+  });
+}
+
 /** An error whose message is safe and friendly to show in the UI. */
 export class ApiError extends Error {}
 

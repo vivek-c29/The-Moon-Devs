@@ -18,6 +18,7 @@ It is an internship take-home (about 3-4 hours). The goal is a tool that works r
 ├─ CLAUDE.md
 ├─ SPEC.md
 ├─ README.md
+├─ render.yaml           # Render Blueprint for the backend
 ├─ .gitignore
 ├─ backend/
 │  ├─ main.py            # FastAPI app, routes, CORS, error handlers
@@ -73,6 +74,7 @@ If the dev server serves stale CSS or code after edits, stop it, delete `fronten
 - Short comments on the main logic only (prompt building, validation, API calls).
 - No over-engineering: no state libraries, no ORMs, no abstractions "for later".
 - Python: type hints everywhere, Pydantic models for all request/response bodies.
+- Every package the backend imports must be in `requirements.txt` (Render installs only that file). Note: `google-genai` 3.x uses `httpx2`, not `httpx`.
 - Frontend: TypeScript types for API data in `lib/api.ts`, no `any`.
 - Tailwind for styling. Clean and usable on desktop and mobile.
 - Frontend uses Next.js 16 / Tailwind 4. Before writing frontend code, check the relevant guide in `frontend/node_modules/next/dist/docs/` (see `frontend/AGENTS.md`); APIs may differ from older versions.

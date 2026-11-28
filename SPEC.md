@@ -172,7 +172,8 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - [ ] Push the repo to public GitHub (check that no secrets are committed)
 - [ ] Backend on Render (env vars set), frontend on Vercel (`NEXT_PUBLIC_API_URL` set)
 - [ ] Set `ALLOWED_ORIGINS` to the Vercel production URL
-- [ ] Cold-start handling (6.2)
+- [x] Cold-start handling (6.2)
+- [x] `render.yaml` Blueprint (secrets as `sync: false`), Render setup simulated locally (clean venv, no `.env`, prod CORS)
 - [ ] Minimal README: what it does, live link, how to run locally
 - **Done when:** the live link works from a phone, and a cold start shows the waking-up message. *(The project is submittable from here.)*
 

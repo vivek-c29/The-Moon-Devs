@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import ResultCard from "@/components/ResultCard";
 import {
@@ -9,6 +9,7 @@ import {
   TONES,
   TOPIC_MAX_LENGTH,
   generateKit,
+  warmUpServer,
   type ContentType,
   type ReleaseKit,
   type Tone,
@@ -22,7 +23,11 @@ export default function Home() {
   const [kit, setKit] = useState<ReleaseKit | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false); // request is taking long: probably a server cold start
   const resultsRef = useRef<HTMLDivElement>(null);
+
+  // Start waking the backend as soon as the page opens (free hosting sleeps when idle).
+  useEffect(() => warmUpServer(), []);
 
   const canSubmit = topic.trim().length > 0 && !loading;
 
@@ -31,6 +36,7 @@ export default function Home() {
     if (!canSubmit) return;
     setLoading(true);
     setError(null);
+    const slowTimer = setTimeout(() => setSlow(true), 5000);
     try {
       const result = await generateKit({ topic: topic.trim(), content_type: contentType, tone });
       setKit(result);
@@ -39,6 +45,8 @@ export default function Home() {
       // Keep the previous results on screen; only show the error.
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
     } finally {
+      clearTimeout(slowTimer);
+      setSlow(false);
       setLoading(false);
     }
   }
@@ -95,6 +103,11 @@ export default function Home() {
           {loading && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
           {loading ? "Generating…" : kit ? "Generate again" : "Generate release kit"}
         </button>
+        {slow && (
+          <p aria-live="polite" className="text-center text-sm text-amber-300/90">
+            Waking up the server (free hosting). The first request can take up to a minute…
+          </p>
+        )}
       </form>
 
       {error && (
