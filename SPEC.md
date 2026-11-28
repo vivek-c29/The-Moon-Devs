@@ -169,12 +169,12 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - **Done when:** the full flow works locally, including an error case (backend stopped).
 
 ### Phase 4: Deploy core version + minimal README (~30 min)
-- [ ] Push the repo to public GitHub (check that no secrets are committed)
-- [ ] Backend on Render (env vars set), frontend on Vercel (`NEXT_PUBLIC_API_URL` set)
-- [ ] Set `ALLOWED_ORIGINS` to the Vercel production URL
+- [x] Push the repo to GitHub (check that no secrets are committed). Repo is private for now: make it public before submitting
+- [x] Backend on Render (env vars set), frontend on Vercel (`NEXT_PUBLIC_API_URL` set)
+- [x] Set `ALLOWED_ORIGINS` to the Vercel production URL
 - [x] Cold-start handling (6.2)
 - [x] `render.yaml` Blueprint (secrets as `sync: false`), Render setup simulated locally (clean venv, no `.env`, prod CORS)
-- [ ] Minimal README: what it does, live link, how to run locally
+- [x] Minimal README: what it does, live link, how to run locally
 - **Done when:** the live link works from a phone, and a cold start shows the waking-up message. *(The project is submittable from here.)*
 
 ### Phase 5: Polish (~60 min)
@@ -219,3 +219,6 @@ Render start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (root direc
 - 2026-11-28: Phase 3: Single-page UI (dark theme): topic + pill selectors, result cards with Copy, spinner/skeleton loading, error banner that keeps old results. `lib/api.ts` maps every failure to a friendly message.
   Verified with a headless Edge script (19/19 checks): real generation, clipboard, Enter-to-submit, network failure, backend error, mobile 390px. tsc, lint and build pass.
   Gotcha: Turbopack's persistent dev cache served a stale `globals.css`; fixed by deleting `frontend/.next`.
+- 2026-11-28: Phase 4: Live at https://the-moon-devs.vercel.app (Vercel) + https://idea-machine-api.onrender.com (Render Blueprint). Warm-up ping on load + "waking up" message after 5 s.
+  Verified live: 19/19 browser checks (generation ~4 s, copy, errors, mobile), CORS only allows the Vercel URL, waking-up message on the prod build. Real cold-start test pending.
+  Found before deploy: google-genai 3.x uses `httpx2`, so timeouts weren't caught and the app would crash on Render. Fixed and pinned.

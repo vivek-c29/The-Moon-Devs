@@ -2,7 +2,8 @@
 
 Turn a song or film idea into a ready-to-post YouTube release kit: **8 titles, a description (hook, summary, call to action) and 15 hashtags**, in the tone you pick. Built for a small AI film and music studio that releases content every week.
 
-**Live demo:** _coming soon_
+**Live demo:** https://the-moon-devs.vercel.app
+**API health:** https://idea-machine-api.onrender.com/health
 
 > The backend runs on Render's free tier, so the first request after a quiet period can take up to a minute while the server wakes up. The app tells you when this happens.
 
