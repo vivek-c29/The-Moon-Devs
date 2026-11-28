@@ -2,6 +2,8 @@
 
 import logging
 import os
+from collections.abc import Callable
+from typing import TypeVar
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
@@ -9,8 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from gemini import GenerationError, generate_kit
-from models import GenerateRequest, ReleaseKit
+from gemini import GenerationError, generate_kit, regenerate_section
+from models import GenerateRequest, RegenerateRequest, RegenerateResponse, ReleaseKit
 
 load_dotenv()  # reads backend/.env locally; on Render the env vars are set in the dashboard
 
@@ -51,7 +53,7 @@ def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResp
         message = "Please enter a topic."
     elif field == "topic" and kind == "string_too_long":
         message = "Topic is too long (max 200 characters)."
-    elif field in ("content_type", "tone"):
+    elif field in ("content_type", "tone", "language", "section"):
         message = f"Please choose a valid {str(field).replace('_', ' ')}."
     else:
         message = "Invalid request. Please check your input."
@@ -65,14 +67,28 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/generate")
-def generate(req: GenerateRequest) -> ReleaseKit:
-    # Sync route: FastAPI runs it in a thread pool, so the blocking Gemini call doesn't freeze the server.
+T = TypeVar("T")
+
+
+def run_safely(action: Callable[[], T]) -> T:
+    """Run a route's work; turn unexpected crashes into a clean 500 instead of leaking details."""
     try:
-        return generate_kit(req)
+        return action()
     except GenerationError:
         raise
     except Exception:
         # Converted here (not in a global handler) so the response still passes through CORS.
-        logger.exception("Unexpected error in /api/generate")
+        logger.exception("Unexpected error")
         raise GenerationError(500, "Server error. Please try again later.")
+
+
+# Sync routes: FastAPI runs them in a thread pool, so the blocking Gemini call doesn't freeze the server.
+@app.post("/api/generate")
+def generate(req: GenerateRequest) -> ReleaseKit:
+    return run_safely(lambda: generate_kit(req))
+
+
+@app.post("/api/regenerate")
+def regenerate(req: RegenerateRequest) -> RegenerateResponse:
+    value = run_safely(lambda: regenerate_section(req))
+    return RegenerateResponse(section=req.section, value=value)

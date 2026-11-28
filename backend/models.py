@@ -1,8 +1,9 @@
 """Pydantic request/response models for the Idea Machine API."""
 
 from enum import Enum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class ContentType(str, Enum):
@@ -19,6 +20,19 @@ class Tone(str, Enum):
     cinematic = "cinematic"
 
 
+class Language(str, Enum):
+    english = "english"
+    hindi = "hindi"
+    hinglish = "hinglish"
+
+
+class Section(str, Enum):
+    titles = "titles"
+    description = "description"
+    hashtags = "hashtags"
+    thumbnail_texts = "thumbnail_texts"
+
+
 class GenerateRequest(BaseModel):
     # Strip spaces first, so a whitespace-only topic fails the min_length check.
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -26,17 +40,59 @@ class GenerateRequest(BaseModel):
     topic: str = Field(min_length=1, max_length=200)
     content_type: ContentType
     tone: Tone
+    language: Language = Language.english
+
+
+# Generous length caps: they never limit real AI output, but stop huge payloads in /api/regenerate.
+ShortText = Annotated[str, StringConstraints(min_length=1, max_length=300)]
+LongText = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 
 
 class Description(BaseModel):
-    hook: str = Field(min_length=1)
-    summary: str = Field(min_length=1)
-    cta: str = Field(min_length=1)
+    hook: LongText
+    summary: LongText
+    cta: LongText
 
 
 class ReleaseKit(BaseModel):
     """The full output. The counts are enforced here, after the AI responds."""
 
-    titles: list[str] = Field(min_length=8, max_length=8)
+    titles: list[ShortText] = Field(min_length=8, max_length=8)
     description: Description
-    hashtags: list[str] = Field(min_length=15, max_length=15)
+    hashtags: list[ShortText] = Field(min_length=15, max_length=15)
+    thumbnail_texts: list[ShortText] = Field(min_length=3, max_length=3)
+
+
+class RegenerateRequest(GenerateRequest):
+    section: Section
+    current: ReleaseKit  # the kit on screen, so the new section stays consistent and avoids repeats
+
+
+class RegenerateResponse(BaseModel):
+    section: Section
+    value: list[str] | Description
+
+
+# One-field models used as the Gemini response schema when regenerating a single section.
+class TitlesOnly(BaseModel):
+    titles: list[ShortText] = Field(min_length=8, max_length=8)
+
+
+class DescriptionOnly(BaseModel):
+    description: Description
+
+
+class HashtagsOnly(BaseModel):
+    hashtags: list[ShortText] = Field(min_length=15, max_length=15)
+
+
+class ThumbnailTextsOnly(BaseModel):
+    thumbnail_texts: list[ShortText] = Field(min_length=3, max_length=3)
+
+
+SECTION_MODELS: dict[Section, type[BaseModel]] = {
+    Section.titles: TitlesOnly,
+    Section.description: DescriptionOnly,
+    Section.hashtags: HashtagsOnly,
+    Section.thumbnail_texts: ThumbnailTextsOnly,
+}

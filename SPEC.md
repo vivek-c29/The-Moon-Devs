@@ -178,11 +178,11 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - **Done when:** the live link works from a phone, and a cold start shows the waking-up message. *(The project is submittable from here.)*
 
 ### Phase 5: Polish (~60 min)
-- [ ] Language option (English / Hindi / Hinglish), in the prompt and the UI
-- [ ] Title character counts + flag over 70
-- [ ] 3 thumbnail text suggestions
-- [ ] `POST /api/regenerate` + a Regenerate button on each card
-- [ ] Selectable title + "Copy all" (6.3)
+- [x] Language option (English / Hindi / Hinglish), in the prompt and the UI
+- [x] Title character counts + flag over 70
+- [x] 3 thumbnail text suggestions
+- [x] `POST /api/regenerate` + a Regenerate button on each card
+- [x] Selectable title + "Copy all" (6.3)
 - [ ] Redeploy and test live
 - **Done when:** every polish feature works on the live site in all 3 languages.
 
@@ -220,5 +220,5 @@ Render start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (root direc
   Verified with a headless Edge script (19/19 checks): real generation, clipboard, Enter-to-submit, network failure, backend error, mobile 390px. tsc, lint and build pass.
   Gotcha: Turbopack's persistent dev cache served a stale `globals.css`; fixed by deleting `frontend/.next`.
 - 2026-11-28: Phase 4: Live at https://the-moon-devs.vercel.app (Vercel) + https://idea-machine-api.onrender.com (Render Blueprint). Warm-up ping on load + "waking up" message after 5 s.
-  Verified live: 19/19 browser checks (generation ~4 s, copy, errors, mobile), CORS only allows the Vercel URL, waking-up message on the prod build. Real cold-start test pending.
+  Verified live: 19/19 browser checks (generation ~4 s, copy, errors, mobile), CORS only allows the Vercel URL, waking-up message on the prod build. Real cold start (16+ min idle): message at 5.5 s, results at 35.8 s.
   Found before deploy: google-genai 3.x uses `httpx2`, so timeouts weren't caught and the app would crash on Render. Fixed and pinned.

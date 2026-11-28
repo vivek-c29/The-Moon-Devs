@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 
 type Status = "idle" | "copied" | "failed";
 
-const LABELS: Record<Status, string> = {
-  idle: "Copy",
-  copied: "Copied!",
-  failed: "Copy failed. Select the text manually.",
+type Props = {
+  text: string;
+  label?: string;
+  variant?: "small" | "primary";
 };
 
-export default function CopyButton({ text }: { text: string }) {
+export default function CopyButton({ text, label = "Copy", variant = "small" }: Props) {
   const [status, setStatus] = useState<Status>("idle");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -28,20 +28,25 @@ export default function CopyButton({ text }: { text: string }) {
     timer.current = setTimeout(() => setStatus("idle"), next === "copied" ? 1500 : 4000);
   }
 
+  const shown = { idle: label, copied: "Copied!", failed: "Copy failed. Select the text manually." }[status];
+  const base = variant === "primary" ? "rounded-lg px-4 py-2 text-sm" : "rounded-md px-3 py-1 text-xs";
+  const colors =
+    status === "copied"
+      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+      : status === "failed"
+        ? "border-red-500/40 bg-red-500/10 text-red-300"
+        : variant === "primary"
+          ? "border-violet-500/60 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20"
+          : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white";
+
   return (
     <button
       type="button"
       onClick={copy}
       aria-live="polite"
-      className={`shrink-0 rounded-md border px-3 py-1 text-xs font-medium transition-colors ${
-        status === "copied"
-          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-          : status === "failed"
-            ? "border-red-500/40 bg-red-500/10 text-red-300"
-            : "border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:text-white"
-      }`}
+      className={`shrink-0 border font-medium transition-colors ${base} ${colors}`}
     >
-      {LABELS[status]}
+      {shown}
     </button>
   );
 }

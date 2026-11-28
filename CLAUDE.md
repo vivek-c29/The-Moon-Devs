@@ -58,6 +58,7 @@ copy .env.local.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm run dev
 npm run lint; npx tsc --noEmit     # checks before committing
 ```
+`uvicorn --reload` can miss reloads on Windows: if backend behaviour doesn't match the code, restart it before debugging.
 If the dev server serves stale CSS or code after edits, stop it, delete `frontend/.next` (Turbopack's persistent cache) and restart. On Windows, check port 3000 is actually free after stopping it.
 
 ## Environment variables

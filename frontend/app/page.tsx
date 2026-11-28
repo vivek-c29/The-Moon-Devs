@@ -2,26 +2,42 @@
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import CopyButton from "@/components/CopyButton";
 import ResultCard from "@/components/ResultCard";
 import {
   ApiError,
   CONTENT_TYPES,
+  LANGUAGES,
+  TITLE_MAX_LENGTH,
   TONES,
   TOPIC_MAX_LENGTH,
   generateKit,
+  regenerateSection,
   warmUpServer,
   type ContentType,
+  type GenerateRequest,
+  type Language,
   type ReleaseKit,
+  type Section,
   type Tone,
 } from "@/lib/api";
-import { descriptionText, hashtagsText, titlesText } from "@/lib/format";
+import { charCount, copyAllText, descriptionText, hashtagsText, thumbnailText, titlesText } from "@/lib/format";
+
+const toMessage = (err: unknown): string =>
+  err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
 
 export default function Home() {
   const [topic, setTopic] = useState("");
   const [contentType, setContentType] = useState<ContentType>("song");
   const [tone, setTone] = useState<Tone>("emotional");
+  const [language, setLanguage] = useState<Language>("english");
+
   const [kit, setKit] = useState<ReleaseKit | null>(null);
+  const [kitRequest, setKitRequest] = useState<GenerateRequest | null>(null); // inputs that made `kit`
+  const [selectedTitle, setSelectedTitle] = useState(0); // used by "Copy all"
+
   const [loading, setLoading] = useState(false);
+  const [regenerating, setRegenerating] = useState<Section | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slow, setSlow] = useState(false); // request is taking long: probably a server cold start
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -29,25 +45,44 @@ export default function Home() {
   // Start waking the backend as soon as the page opens (free hosting sleeps when idle).
   useEffect(() => warmUpServer(), []);
 
-  const canSubmit = topic.trim().length > 0 && !loading;
+  const busy = loading || regenerating !== null;
+  const canSubmit = topic.trim().length > 0 && !busy;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
+    const request: GenerateRequest = { topic: topic.trim(), content_type: contentType, tone, language };
     setLoading(true);
     setError(null);
     const slowTimer = setTimeout(() => setSlow(true), 5000);
     try {
-      const result = await generateKit({ topic: topic.trim(), content_type: contentType, tone });
+      const result = await generateKit(request);
       setKit(result);
+      setKitRequest(request);
+      setSelectedTitle(0);
       requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (err) {
-      // Keep the previous results on screen; only show the error.
-      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
+      setError(toMessage(err)); // keep the previous results on screen; only show the error
     } finally {
       clearTimeout(slowTimer);
       setSlow(false);
       setLoading(false);
+    }
+  }
+
+  // Regenerate one section with the same inputs that produced the kit, keeping the other sections.
+  async function handleRegenerate(section: Section) {
+    if (!kit || !kitRequest || busy) return;
+    setRegenerating(section);
+    setError(null);
+    try {
+      const value = await regenerateSection(kitRequest, section, kit);
+      setKit((prev) => (prev ? { ...prev, [section]: value } : prev));
+      if (section === "titles") setSelectedTitle(0);
+    } catch (err) {
+      setError(toMessage(err));
+    } finally {
+      setRegenerating(null);
     }
   }
 
@@ -59,6 +94,12 @@ export default function Home() {
     }
   }
 
+  const cardProps = (section: Section) => ({
+    onRegenerate: () => handleRegenerate(section),
+    regenerating: regenerating === section,
+    busy,
+  });
+
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:py-16">
       <header className="mb-8">
@@ -66,7 +107,7 @@ export default function Home() {
           Idea <span className="text-violet-400">Machine</span>
         </h1>
         <p className="mt-2 text-zinc-400">
-          Describe your song or film. Get YouTube titles, a description and hashtags in seconds.
+          Describe your song or film. Get YouTube titles, a description, hashtags and thumbnail text in seconds.
         </p>
       </header>
 
@@ -94,6 +135,7 @@ export default function Home() {
 
         <OptionGroup label="Content type" options={CONTENT_TYPES} value={contentType} onChange={setContentType} />
         <OptionGroup label="Tone" options={TONES} value={tone} onChange={setTone} />
+        <OptionGroup label="Language" options={LANGUAGES} value={language} onChange={setLanguage} />
 
         <button
           type="submit"
@@ -120,18 +162,52 @@ export default function Home() {
         {loading && !kit && <ResultsSkeleton />}
         {kit && (
           <div className={`mt-8 space-y-5 transition-opacity ${loading ? "opacity-50" : ""}`}>
-            <ResultCard title="Titles" copyText={titlesText(kit.titles)}>
-              <ol className="space-y-2">
-                {kit.titles.map((title, i) => (
-                  <li key={i} className="flex gap-3 text-zinc-100">
-                    <span className="w-5 shrink-0 text-right text-zinc-500">{i + 1}.</span>
-                    <span>{title}</span>
-                  </li>
-                ))}
+            <div className="flex flex-col gap-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-zinc-300">
+                <span className="font-medium text-zinc-100">Ready for YouTube Studio.</span> Copies the selected
+                title, the description and the hashtags.
+              </p>
+              <CopyButton text={copyAllText(kit, selectedTitle)} label="Copy all" variant="primary" />
+            </div>
+
+            <ResultCard title="Titles" copyText={titlesText(kit.titles)} {...cardProps("titles")}>
+              <p className="mb-3 text-xs text-zinc-500">Click a title to use it in “Copy all”.</p>
+              <ol className="space-y-1">
+                {kit.titles.map((title, i) => {
+                  const count = charCount(title);
+                  const tooLong = count > TITLE_MAX_LENGTH;
+                  const selected = i === selectedTitle;
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedTitle(i)}
+                        className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition-colors ${
+                          selected ? "border-violet-500/60 bg-violet-500/10" : "border-transparent hover:bg-zinc-800/60"
+                        }`}
+                      >
+                        <span className="w-5 shrink-0 text-right text-zinc-500">{i + 1}.</span>
+                        <span className="flex-1 text-zinc-100">
+                          {title}
+                          {tooLong && <span className="mt-0.5 block text-xs text-red-300">May be cut off in search</span>}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-xs tabular-nums ${
+                            tooLong ? "bg-red-500/15 text-red-300" : "text-zinc-500"
+                          }`}
+                          title={`${count} characters (aim for ${TITLE_MAX_LENGTH} or fewer)`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
             </ResultCard>
 
-            <ResultCard title="Description" copyText={descriptionText(kit.description)}>
+            <ResultCard title="Description" copyText={descriptionText(kit.description)} {...cardProps("description")}>
               <div className="space-y-3 text-zinc-200">
                 <p className="font-medium text-zinc-100">{kit.description.hook}</p>
                 <p>{kit.description.summary}</p>
@@ -139,11 +215,24 @@ export default function Home() {
               </div>
             </ResultCard>
 
-            <ResultCard title="Hashtags" copyText={hashtagsText(kit.hashtags)}>
+            <ResultCard title="Hashtags" copyText={hashtagsText(kit.hashtags)} {...cardProps("hashtags")}>
               <ul className="flex flex-wrap gap-2">
                 {kit.hashtags.map((tag) => (
                   <li key={tag} className="rounded-full bg-violet-500/10 px-3 py-1 text-sm text-violet-300">
                     {tag}
+                  </li>
+                ))}
+              </ul>
+            </ResultCard>
+
+            <ResultCard title="Thumbnail text" copyText={thumbnailText(kit.thumbnail_texts)} {...cardProps("thumbnail_texts")}>
+              <ul className="grid gap-3 sm:grid-cols-3">
+                {kit.thumbnail_texts.map((text, i) => (
+                  <li
+                    key={i}
+                    className="flex min-h-20 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-4 text-center text-lg font-bold uppercase leading-tight tracking-wide text-zinc-50"
+                  >
+                    {text}
                   </li>
                 ))}
               </ul>

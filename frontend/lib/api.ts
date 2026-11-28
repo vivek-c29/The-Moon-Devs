@@ -1,12 +1,15 @@
-// API types (mirroring backend/models.py) and the fetch helper for the Idea Machine backend.
+// API types (mirroring backend/models.py) and the fetch helpers for the Idea Machine backend.
 
 export type ContentType = "song" | "short_film" | "music_video";
 export type Tone = "emotional" | "hype" | "dark" | "funny" | "cinematic";
+export type Language = "english" | "hindi" | "hinglish";
+export type Section = "titles" | "description" | "hashtags" | "thumbnail_texts";
 
 export type GenerateRequest = {
   topic: string;
   content_type: ContentType;
   tone: Tone;
+  language: Language;
 };
 
 export type Description = { hook: string; summary: string; cta: string };
@@ -15,6 +18,7 @@ export type ReleaseKit = {
   titles: string[];
   description: Description;
   hashtags: string[];
+  thumbnail_texts: string[];
 };
 
 export const CONTENT_TYPES: { value: ContentType; label: string }[] = [
@@ -31,7 +35,14 @@ export const TONES: { value: Tone; label: string }[] = [
   { value: "cinematic", label: "Cinematic" },
 ];
 
+export const LANGUAGES: { value: Language; label: string }[] = [
+  { value: "english", label: "English" },
+  { value: "hindi", label: "Hindi" },
+  { value: "hinglish", label: "Hinglish" },
+];
+
 export const TOPIC_MAX_LENGTH = 200;
+export const TITLE_MAX_LENGTH = 70; // YouTube cuts longer titles in search and suggestions
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 const TIMEOUT_MS = 90_000; // generous, so a free-tier server cold start (~60 s) doesn't time out
@@ -47,12 +58,34 @@ export function warmUpServer(): void {
 export class ApiError extends Error {}
 
 export async function generateKit(req: GenerateRequest): Promise<ReleaseKit> {
+  const data = await postJson("/api/generate", req);
+  if (!isReleaseKit(data)) {
+    throw new ApiError("The server sent an unexpected response. Please try again.");
+  }
+  return data;
+}
+
+/** Regenerates one section of `current`; returns the new value for that section only. */
+export async function regenerateSection<S extends Section>(
+  req: GenerateRequest,
+  section: S,
+  current: ReleaseKit,
+): Promise<ReleaseKit[S]> {
+  const data = await postJson("/api/regenerate", { ...req, section, current });
+  if (!isObject(data) || data.section !== section || data.value === undefined) {
+    throw new ApiError("The server sent an unexpected response. Please try again.");
+  }
+  return data.value as ReleaseKit[S];
+}
+
+/** POST JSON and return the parsed body. Every failure becomes an ApiError with a friendly message. */
+async function postJson(path: string, body: unknown): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/generate`, {
+    res = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
@@ -69,9 +102,6 @@ export async function generateKit(req: GenerateRequest): Promise<ReleaseKit> {
     const detail = isObject(data) && typeof data.detail === "string" ? data.detail : null;
     throw new ApiError(detail ?? `Something went wrong (error ${res.status}). Please try again.`);
   }
-  if (!isReleaseKit(data)) {
-    throw new ApiError("The server sent an unexpected response. Please try again.");
-  }
   return data;
 }
 
@@ -84,6 +114,7 @@ function isReleaseKit(data: unknown): data is ReleaseKit {
     isObject(data) &&
     Array.isArray(data.titles) &&
     Array.isArray(data.hashtags) &&
+    Array.isArray(data.thumbnail_texts) &&
     isObject(data.description) &&
     typeof data.description.hook === "string"
   );
