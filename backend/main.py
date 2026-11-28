@@ -53,6 +53,8 @@ def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResp
         message = "Please enter a topic."
     elif field == "topic" and kind == "string_too_long":
         message = "Topic is too long (max 200 characters)."
+    elif field == "context" and kind == "string_too_long":
+        message = "Extra details are too long (max 2000 characters)."
     elif field in ("content_type", "tone", "language", "section"):
         message = f"Please choose a valid {str(field).replace('_', ' ')}."
     else:

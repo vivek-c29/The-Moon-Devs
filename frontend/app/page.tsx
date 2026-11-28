@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type SubmitEvent } from "react";
 
 import CopyButton from "@/components/CopyButton";
 import ResultCard from "@/components/ResultCard";
 import {
   ApiError,
   CONTENT_TYPES,
+  CONTEXT_MAX_LENGTH,
   LANGUAGES,
   TITLE_MAX_LENGTH,
   TONES,
@@ -21,20 +22,48 @@ import {
   type Section,
   type Tone,
 } from "@/lib/api";
-import { charCount, copyAllText, descriptionText, hashtagsText, thumbnailText, titlesText } from "@/lib/format";
+import {
+  charCount,
+  copyAllText,
+  descriptionText,
+  downloadFile,
+  exportFileName,
+  hashtagsText,
+  kitToDocument,
+  platformText,
+  settingsLabel,
+  thumbnailText,
+  titlesText,
+} from "@/lib/format";
+import {
+  addToHistory,
+  clearHistory,
+  getHistory,
+  getServerHistory,
+  subscribeHistory,
+  timeAgo,
+  updateHistoryKit,
+  type HistoryEntry,
+} from "@/lib/history";
 
 const toMessage = (err: unknown): string =>
   err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
 
 export default function Home() {
   const [topic, setTopic] = useState("");
+  const [context, setContext] = useState("");
+  const [showContext, setShowContext] = useState(false);
   const [contentType, setContentType] = useState<ContentType>("song");
   const [tone, setTone] = useState<Tone>("emotional");
   const [language, setLanguage] = useState<Language>("english");
 
   const [kit, setKit] = useState<ReleaseKit | null>(null);
   const [kitRequest, setKitRequest] = useState<GenerateRequest | null>(null); // inputs that made `kit`
-  const [selectedTitle, setSelectedTitle] = useState(0); // used by "Copy all"
+  const [selectedTitle, setSelectedTitle] = useState(0); // used by "Copy all" and exports
+
+  // Saved in localStorage; empty during prerender, real list after hydration.
+  const history = useSyncExternalStore(subscribeHistory, getHistory, getServerHistory);
+  const [historyId, setHistoryId] = useState<string | null>(null); // history entry shown on screen
 
   const [loading, setLoading] = useState(false);
   const [regenerating, setRegenerating] = useState<Section | null>(null);
@@ -48,10 +77,15 @@ export default function Home() {
   const busy = loading || regenerating !== null;
   const canSubmit = topic.trim().length > 0 && !busy;
 
-  async function handleSubmit(e: FormEvent) {
+  const scrollToResults = () =>
+    requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!canSubmit) return;
     const request: GenerateRequest = { topic: topic.trim(), content_type: contentType, tone, language };
+    if (context.trim()) request.context = context.trim();
+
     setLoading(true);
     setError(null);
     const slowTimer = setTimeout(() => setSlow(true), 5000);
@@ -60,7 +94,8 @@ export default function Home() {
       setKit(result);
       setKitRequest(request);
       setSelectedTitle(0);
-      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      setHistoryId(addToHistory(request, result));
+      scrollToResults();
     } catch (err) {
       setError(toMessage(err)); // keep the previous results on screen; only show the error
     } finally {
@@ -77,13 +112,39 @@ export default function Home() {
     setError(null);
     try {
       const value = await regenerateSection(kitRequest, section, kit);
-      setKit((prev) => (prev ? { ...prev, [section]: value } : prev));
+      const updated: ReleaseKit = { ...kit, [section]: value };
+      setKit(updated);
       if (section === "titles") setSelectedTitle(0);
+      if (historyId) updateHistoryKit(historyId, updated);
     } catch (err) {
       setError(toMessage(err));
     } finally {
       setRegenerating(null);
     }
+  }
+
+  // Bring back a saved kit and the inputs that made it.
+  function restore(entry: HistoryEntry) {
+    if (busy) return;
+    const r = entry.request;
+    setTopic(r.topic);
+    setContentType(r.content_type);
+    setTone(r.tone);
+    setLanguage(r.language ?? "english");
+    setContext(r.context ?? "");
+    setShowContext(Boolean(r.context));
+    setKit(entry.kit);
+    setKitRequest(r);
+    setHistoryId(entry.id);
+    setSelectedTitle(0);
+    setError(null);
+    scrollToResults();
+  }
+
+  function exportKit(extension: "md" | "txt") {
+    if (!kit || !kitRequest) return;
+    const content = kitToDocument(kit, kitRequest, selectedTitle, extension === "md");
+    downloadFile(content, exportFileName(kitRequest.topic, extension), extension === "md" ? "text/markdown" : "text/plain");
   }
 
   // Enter submits, Shift+Enter adds a new line. Ignore Enter while an IME (e.g. Hindi typing) is composing.
@@ -131,6 +192,36 @@ export default function Home() {
             placeholder="e.g. a lo-fi song about missing home during monsoon"
             className="w-full resize-none rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
           />
+
+          {showContext ? (
+            <div className="mt-4">
+              <div className="mb-2 flex items-baseline justify-between">
+                <label htmlFor="context" className="text-sm font-medium text-zinc-200">
+                  Extra details <span className="font-normal text-zinc-500">(optional)</span>
+                </label>
+                <span className="text-xs text-zinc-500">
+                  {context.length}/{CONTEXT_MAX_LENGTH}
+                </span>
+              </div>
+              <textarea
+                id="context"
+                value={context}
+                onChange={(e) => setContext(e.target.value)}
+                maxLength={CONTEXT_MAX_LENGTH}
+                rows={4}
+                placeholder="Lyrics, a short synopsis or the artist name. Makes the results more specific."
+                className="w-full resize-y rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500"
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowContext(true)}
+              className="mt-2 text-sm text-violet-300 hover:text-violet-200"
+            >
+              + Add details (lyrics, synopsis, artist name)
+            </button>
+          )}
         </div>
 
         <OptionGroup label="Content type" options={CONTENT_TYPES} value={contentType} onChange={setContentType} />
@@ -152,6 +243,50 @@ export default function Home() {
         )}
       </form>
 
+      {history.length > 0 && (
+        <details className="group mt-4 rounded-xl border border-zinc-800 bg-zinc-900/40">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm text-zinc-300">
+            <span>
+              Recent <span className="text-zinc-500">({history.length})</span>
+            </span>
+            <span className="text-zinc-500 transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <ul className="space-y-1 px-3 pb-3">
+            {history.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => restore(entry)}
+                  disabled={busy}
+                  aria-current={entry.id === historyId}
+                  className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors disabled:opacity-50 ${
+                    entry.id === historyId ? "bg-violet-500/10" : "hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-zinc-100">{entry.request.topic}</span>
+                    <span className="block text-xs text-zinc-500">{settingsLabel(entry.request)}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-zinc-500">{timeAgo(entry.createdAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="border-t border-zinc-800 px-5 py-2 text-right">
+            <button
+              type="button"
+              onClick={() => {
+                clearHistory();
+                setHistoryId(null);
+              }}
+              className="text-xs text-zinc-500 hover:text-red-300"
+            >
+              Clear history
+            </button>
+          </div>
+        </details>
+      )}
+
       {error && (
         <div role="alert" className="mt-6 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {error}
@@ -162,12 +297,28 @@ export default function Home() {
         {loading && !kit && <ResultsSkeleton />}
         {kit && (
           <div className={`mt-8 space-y-5 transition-opacity ${loading ? "opacity-50" : ""}`}>
-            <div className="flex flex-col gap-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4">
               <p className="text-sm text-zinc-300">
-                <span className="font-medium text-zinc-100">Ready for YouTube Studio.</span> Copies the selected
-                title, the description and the hashtags.
+                <span className="font-medium text-zinc-100">Ready for YouTube Studio.</span> “Copy all” gives the
+                selected title, the description and the hashtags. Download saves the whole kit as a file.
               </p>
-              <CopyButton text={copyAllText(kit, selectedTitle)} label="Copy all" variant="primary" />
+              <div className="flex flex-wrap gap-2">
+                <CopyButton text={copyAllText(kit, selectedTitle)} label="Copy all" variant="primary" />
+                <button
+                  type="button"
+                  onClick={() => exportKit("md")}
+                  className="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:border-zinc-500 hover:text-white"
+                >
+                  Download .md
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportKit("txt")}
+                  className="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300 hover:border-zinc-500 hover:text-white"
+                >
+                  Download .txt
+                </button>
+              </div>
             </div>
 
             <ResultCard title="Titles" copyText={titlesText(kit.titles)} {...cardProps("titles")}>
@@ -237,10 +388,42 @@ export default function Home() {
                 ))}
               </ul>
             </ResultCard>
+
+            {kit.platform ? (
+              <ResultCard title="Shorts & Instagram" copyText={platformText(kit.platform)} {...cardProps("platform")}>
+                <div className="space-y-4">
+                  <PlatformItem label="YouTube Shorts title" text={kit.platform.shorts_title} />
+                  <PlatformItem label="Instagram caption" text={kit.platform.instagram_caption} />
+                </div>
+              </ResultCard>
+            ) : (
+              // Kits restored from older history have no platform variants yet: offer to create them.
+              <button
+                type="button"
+                onClick={() => handleRegenerate("platform")}
+                disabled={busy}
+                className="w-full rounded-xl border border-dashed border-zinc-700 p-4 text-sm text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 disabled:opacity-50"
+              >
+                {regenerating === "platform" ? "Creating…" : "+ Create YouTube Shorts title and Instagram caption"}
+              </button>
+            )}
           </div>
         )}
       </div>
     </main>
+  );
+}
+
+/** One platform variant with its own Copy button. */
+function PlatformItem({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-500">{label}</h3>
+        <CopyButton text={text} />
+      </div>
+      <p className="whitespace-pre-line text-zinc-100">{text}</p>
+    </div>
   );
 }
 

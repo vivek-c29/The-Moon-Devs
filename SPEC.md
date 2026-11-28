@@ -58,7 +58,7 @@ Response `200`:
   },
   "hashtags": ["#lofi", "... (15 total, each starts with #)"],
   "thumbnail_texts": ["MISSING HOME", "... (3 total)"],          // Phase 5
-  "platform": { "shorts_title": "...", "instagram_caption": "..." } // Phase 6, optional
+  "platform": { "shorts_title": "... #Shorts", "instagram_caption": "..." } // Phase 6
 }
 ```
 
@@ -67,7 +67,7 @@ Request: the same inputs as `/api/generate`, plus the section to redo and the cu
 ```json
 {
   "topic": "...", "content_type": "song", "tone": "emotional", "language": "english",
-  "section": "titles",              // "titles" | "description" | "hashtags" | "thumbnail_texts"
+  "section": "titles",              // "titles" | "description" | "hashtags" | "thumbnail_texts" | "platform"
   "current": { "titles": [], "description": {}, "hashtags": [], "thumbnail_texts": [] }
 }
 ```
@@ -84,7 +84,7 @@ All errors return `{ "detail": "Human-readable message" }` (a custom handler fla
 | 400 | Empty/whitespace topic, input too long, bad enum | "Please enter a topic." |
 | 422 | Gemini safety block on the topic | "The AI couldn't write for this topic. Try rephrasing it." |
 | 429 | Gemini rate limit / quota | "Too many requests right now. Wait a minute and try again." |
-| 502 | Gemini error or invalid output after 1 retry | "The AI gave an unexpected answer. Please try again." |
+| 502 | Gemini server error (after 1 automatic retry) or invalid output after 1 retry | "The AI service had a problem…" / "The AI gave an unexpected answer…" |
 | 504 | Gemini call over 30 s | "The AI took too long. Please try again." |
 | 500 | Missing API key / unexpected bug (details logged, not returned) | "Server error. Please try again later." |
 
@@ -112,6 +112,7 @@ All errors return `{ "detail": "Human-readable message" }` (a custom handler fla
 - Response validation: titles == 8, hashtags == 15, thumbnail_texts == 3, no empty strings.
 - Light auto-fix before validating: trim extra items, add a missing `#`, remove spaces inside hashtags, remove duplicate hashtags.
 - If output is still invalid (bad JSON, too few items): **retry once**, then return 502.
+- A temporary Gemini server error (e.g. 503 "high demand") is retried once after 1.5 s. Rate limits (429) are not retried.
 - Map Gemini exceptions to the status codes in section 3. Log the real error on the server only.
 
 **Frontend**
@@ -183,14 +184,15 @@ Estimated times add up to about 4 h without extras. Each phase ends with its "Do
 - [x] 3 thumbnail text suggestions
 - [x] `POST /api/regenerate` + a Regenerate button on each card
 - [x] Selectable title + "Copy all" (6.3)
-- [ ] Redeploy and test live
+- [x] Redeploy and test live
 - **Done when:** every polish feature works on the live site in all 3 languages.
 
 ### Phase 6: Extras (optional, priority order, deploy after each)
-- [ ] Context box (lyrics / synopsis / artist)
-- [ ] Export as `.md` / `.txt`
-- [ ] History in `localStorage` (last 10)
-- [ ] Platform variants (Shorts title, Instagram caption)
+- [x] Context box (lyrics / synopsis / artist)
+- [x] Export as `.md` / `.txt`
+- [x] History in `localStorage` (last 10)
+- [x] Platform variants (Shorts title, Instagram caption)
+- [ ] Deploy and test live (all four extras were built together, then deployed once)
 - **Done when:** each finished extra works live. Unfinished ones go in "what I'd add next".
 
 ### Phase 7: README, final testing, recording (~30 min)
@@ -222,3 +224,9 @@ Render start command: `uvicorn main:app --host 0.0.0.0 --port $PORT` (root direc
 - 2026-11-28: Phase 4: Live at https://the-moon-devs.vercel.app (Vercel) + https://idea-machine-api.onrender.com (Render Blueprint). Warm-up ping on load + "waking up" message after 5 s.
   Verified live: 19/19 browser checks (generation ~4 s, copy, errors, mobile), CORS only allows the Vercel URL, waking-up message on the prod build. Real cold start (16+ min idle): message at 5.5 s, results at 35.8 s.
   Found before deploy: google-genai 3.x uses `httpx2`, so timeouts weren't caught and the app would crash on Render. Fixed and pinned.
+- 2026-11-28: Phase 5: Language option (Hindi = Devanagari, Hinglish = Roman only), 3 thumbnail texts (≤5 words in code), `POST /api/regenerate` with the current kit as context, grapheme-based title counts with a >70 flag, selectable title + Copy all.
+  Verified: 33 pytest, 21/21 browser checks locally and live after redeploy (Render live ~50 s after push). Real calls: Hindi 8/8 Devanagari, Hinglish 0/8.
+  Fixed: hashtag regenerate dropped all core tags (#lofi, #monsoon); it now keeps the strongest few.
+- 2026-11-28: Phase 6: Context box (lyrics/synopsis/artist, ≤2000 chars), Shorts title + Instagram caption (new `platform` section, regenerable, `#Shorts` enforced), .md/.txt export in the browser, history of last 10 kits in localStorage (restore, survives reload, corrupt data ignored).
+  Verified locally: 44 pytest, browser suites Phase 3 19/19, Phase 5 21/21, Phase 6 25/25. Real call: with context the kit used the artist name and chorus; without it, none.
+  Added after a real Gemini 503 ("high demand") during testing: one automatic retry for temporary server errors. Live deploy pending.

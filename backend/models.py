@@ -31,6 +31,7 @@ class Section(str, Enum):
     description = "description"
     hashtags = "hashtags"
     thumbnail_texts = "thumbnail_texts"
+    platform = "platform"
 
 
 class GenerateRequest(BaseModel):
@@ -41,6 +42,7 @@ class GenerateRequest(BaseModel):
     content_type: ContentType
     tone: Tone
     language: Language = Language.english
+    context: str | None = Field(default=None, max_length=2000)  # optional lyrics, synopsis or artist name
 
 
 # Generous length caps: they never limit real AI output, but stop huge payloads in /api/regenerate.
@@ -54,6 +56,13 @@ class Description(BaseModel):
     cta: LongText
 
 
+class Platform(BaseModel):
+    """Variants for other platforms."""
+
+    shorts_title: ShortText
+    instagram_caption: LongText
+
+
 class ReleaseKit(BaseModel):
     """The full output. The counts are enforced here, after the AI responds."""
 
@@ -61,16 +70,22 @@ class ReleaseKit(BaseModel):
     description: Description
     hashtags: list[ShortText] = Field(min_length=15, max_length=15)
     thumbnail_texts: list[ShortText] = Field(min_length=3, max_length=3)
+    platform: Platform
+
+
+class CurrentKit(ReleaseKit):
+    # A kit made before platform variants existed (e.g. restored from history) may not have one.
+    platform: Platform | None = None  # type: ignore[assignment]
 
 
 class RegenerateRequest(GenerateRequest):
     section: Section
-    current: ReleaseKit  # the kit on screen, so the new section stays consistent and avoids repeats
+    current: CurrentKit  # the kit on screen, so the new section stays consistent and avoids repeats
 
 
 class RegenerateResponse(BaseModel):
     section: Section
-    value: list[str] | Description
+    value: list[str] | Description | Platform
 
 
 # One-field models used as the Gemini response schema when regenerating a single section.
@@ -90,9 +105,14 @@ class ThumbnailTextsOnly(BaseModel):
     thumbnail_texts: list[ShortText] = Field(min_length=3, max_length=3)
 
 
+class PlatformOnly(BaseModel):
+    platform: Platform
+
+
 SECTION_MODELS: dict[Section, type[BaseModel]] = {
     Section.titles: TitlesOnly,
     Section.description: DescriptionOnly,
     Section.hashtags: HashtagsOnly,
     Section.thumbnail_texts: ThumbnailTextsOnly,
+    Section.platform: PlatformOnly,
 }

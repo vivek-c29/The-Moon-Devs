@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import TypeVar
 
 import httpx2  # google-genai 3.x sends requests with httpx2 (not httpx), so its errors come from here
@@ -17,6 +18,7 @@ from models import (
     Description,
     GenerateRequest,
     Language,
+    Platform,
     RegenerateRequest,
     ReleaseKit,
     Section,
@@ -26,6 +28,7 @@ from models import (
 logger = logging.getLogger("idea_machine")
 
 TIMEOUT_MS = 30_000
+RETRY_DELAY_S = 1.5  # pause before retrying a temporary Gemini server error
 BLOCKED_FINISH_REASONS = {
     types.FinishReason.SAFETY,
     types.FinishReason.PROHIBITED_CONTENT,
@@ -63,7 +66,12 @@ Rules:
   Mix 4-5 broad tags (like #music or #shortfilm), 6-7 tags specific to the topic and mood,
   and 3-4 tags about the format or the AI studio angle (like #aimusic or #aifilm).
 - thumbnail_texts: exactly 3 short text overlays for the video thumbnail, each 2-5 words (never more than 5).
-  Punchy and readable at small size. Do not copy a title word for word. No hashtags, no emojis."""
+  Punchy and readable at small size. Do not copy a title word for word. No hashtags, no emojis.
+- platform.shorts_title: one YouTube Shorts title, under 60 characters, scroll-stopping, ending with #Shorts.
+- platform.instagram_caption: an Instagram Reels caption: a hook first line, 1-2 short lines about the content,
+  a call to action, then 3-5 relevant hashtags on the last line. Emojis are welcome (2-4). Keep it under 400 characters.
+- If the brief includes extra details (lyrics, synopsis or artist name), use them to make everything more specific:
+  use the artist or character names given, and you may quote one short lyric line. Never invent details beyond them."""
 
 CONTENT_LABELS: dict[ContentType, str] = {
     ContentType.song: "Song (original audio track, not a music video)",
@@ -111,13 +119,16 @@ def _safe(text: str) -> str:
 
 
 def build_prompt(req: GenerateRequest, task: str = "Create a YouTube release kit.") -> str:
+    brief = f"Topic: {_safe(req.topic)}"
+    if req.context:
+        brief += f"\n\nExtra details from the creator (lyrics, synopsis or artist name):\n{_safe(req.context)}"
     return (
         f"{task}\n\n"
         f"Content type: {CONTENT_LABELS[req.content_type]}\n"
         f"Allowed format tags: {FORMAT_TAGS[req.content_type]}\n"
         f"Tone: {req.tone.value}: {TONE_GUIDES[req.tone]}\n"
         f"Language: {LANGUAGE_GUIDES[req.language]}\n\n"
-        f"<input>\n{_safe(req.topic)}\n</input>"
+        f"<input>\n{brief}\n</input>"
     )
 
 
@@ -125,7 +136,7 @@ def build_regenerate_prompt(req: RegenerateRequest) -> str:
     section = req.section.value
     old_value = getattr(req.current, section)
     current_json = _safe(req.current.model_dump_json(indent=2))
-    old_json = _safe(json.dumps(old_value.model_dump() if isinstance(old_value, Description) else old_value,
+    old_json = _safe(json.dumps(old_value.model_dump() if isinstance(old_value, BaseModel) else old_value,
                                 ensure_ascii=False))
     # Hashtags keep their strongest core tags (good for search); every other section must be fully fresh.
     if req.section == Section.hashtags:
@@ -166,6 +177,14 @@ def normalize_kit(data: dict, content_type: ContentType) -> dict:
         # Keep at most 5 words, as thumbnail text must stay readable at small size.
         texts = [" ".join(t.split()[:5]) for t in data["thumbnail_texts"] if isinstance(t, str) and t.strip()]
         data["thumbnail_texts"] = texts[:3]
+
+    platform = data.get("platform")
+    if isinstance(platform, dict) and isinstance(platform.get("shorts_title"), str):
+        # A Shorts title should carry #Shorts; add it if the model forgot.
+        title = platform["shorts_title"].strip()
+        if title and "#shorts" not in title.lower():
+            title += " #Shorts"
+        platform["shorts_title"] = title
     return data
 
 
@@ -183,19 +202,32 @@ def _get_client() -> genai.Client:
     return _client
 
 
+def _request(prompt: str, schema: type[BaseModel]) -> types.GenerateContentResponse:
+    """One raw Gemini request. A temporary server error (e.g. 503 "high demand") is retried once."""
+    for attempt in (1, 2):
+        try:
+            return _get_client().models.generate_content(
+                model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                    response_mime_type="application/json",
+                    response_schema=schema,
+                    http_options=types.HttpOptions(timeout=TIMEOUT_MS),
+                ),
+            )
+        except errors.ServerError as e:
+            if attempt == 2:
+                raise
+            logger.warning("Gemini server error %s, retrying once: %s", e.code, e.message)
+            time.sleep(RETRY_DELAY_S)
+    raise AssertionError("unreachable")
+
+
 def _call_gemini(prompt: str, schema: type[BaseModel]) -> str:
-    """Call Gemini once and return the raw JSON text. API problems become GenerationError."""
+    """Call Gemini and return the raw JSON text. API problems become GenerationError."""
     try:
-        response = _get_client().models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-                response_mime_type="application/json",
-                response_schema=schema,
-                http_options=types.HttpOptions(timeout=TIMEOUT_MS),
-            ),
-        )
+        response = _request(prompt, schema)
     except errors.ClientError as e:
         logger.error("Gemini client error %s: %s", e.code, e.message)
         if e.code == 429:
@@ -238,7 +270,7 @@ def generate_kit(req: GenerateRequest) -> ReleaseKit:
     return _generate_validated(build_prompt(req), ReleaseKit, req.content_type)
 
 
-def regenerate_section(req: RegenerateRequest) -> list[str] | Description:
+def regenerate_section(req: RegenerateRequest) -> list[str] | Description | Platform:
     """Regenerate one section; returns only that section's new value."""
     result = _generate_validated(build_regenerate_prompt(req), SECTION_MODELS[req.section], req.content_type)
     return getattr(result, req.section.value)

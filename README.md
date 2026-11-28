@@ -1,6 +1,6 @@
 # Idea Machine
 
-Turn a song or film idea into a ready-to-post YouTube release kit: **8 titles, a description (hook, summary, call to action) and 15 hashtags**, in the tone you pick. Built for a small AI film and music studio that releases content every week.
+Turn a song or film idea into a ready-to-post release kit: **8 YouTube titles, a description (hook, summary, call to action), 15 hashtags, 3 thumbnail texts, a YouTube Shorts title and an Instagram caption**, in the tone and language you pick (English, Hindi or Hinglish). Built for a small AI film and music studio that releases content every week.
 
 **Live demo:** https://the-moon-devs.vercel.app
 **API health:** https://idea-machine-api.onrender.com/health
@@ -8,9 +8,11 @@ Turn a song or film idea into a ready-to-post YouTube release kit: **8 titles, a
 > The backend runs on Render's free tier, so the first request after a quiet period can take up to a minute while the server wakes up. The app tells you when this happens.
 
 ## How to use
-1. Describe the song or film in one line.
-2. Pick the content type (Song, Short Film, Music Video) and the tone (Emotional, Hype, Dark, Funny, Cinematic).
-3. Click **Generate** and copy each section straight into YouTube Studio.
+1. Describe the song or film in one line. Optionally add lyrics, a synopsis or the artist name for more specific results.
+2. Pick the content type (Song, Short Film, Music Video), the tone (Emotional, Hype, Dark, Funny, Cinematic) and the language.
+3. Click **Generate**. Don't like one part? **Regenerate** just that section and keep the rest.
+4. Click your favourite title, then **Copy all** to paste title, description and hashtags into YouTube Studio, or **Download** the whole kit as `.md`/`.txt`.
+5. Your last 10 kits are saved in your browser under **Recent**.
 
 ## Tech stack
 - **Frontend:** Next.js (App Router, TypeScript), Tailwind CSS, deployed on Vercel

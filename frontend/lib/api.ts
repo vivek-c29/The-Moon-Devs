@@ -3,22 +3,26 @@
 export type ContentType = "song" | "short_film" | "music_video";
 export type Tone = "emotional" | "hype" | "dark" | "funny" | "cinematic";
 export type Language = "english" | "hindi" | "hinglish";
-export type Section = "titles" | "description" | "hashtags" | "thumbnail_texts";
+export type Section = "titles" | "description" | "hashtags" | "thumbnail_texts" | "platform";
 
 export type GenerateRequest = {
   topic: string;
   content_type: ContentType;
   tone: Tone;
   language: Language;
+  context?: string; // optional lyrics, synopsis or artist name
 };
 
 export type Description = { hook: string; summary: string; cta: string };
+
+export type Platform = { shorts_title: string; instagram_caption: string };
 
 export type ReleaseKit = {
   titles: string[];
   description: Description;
   hashtags: string[];
   thumbnail_texts: string[];
+  platform?: Platform; // missing in kits saved to history before platform variants existed
 };
 
 export const CONTENT_TYPES: { value: ContentType; label: string }[] = [
@@ -42,6 +46,7 @@ export const LANGUAGES: { value: Language; label: string }[] = [
 ];
 
 export const TOPIC_MAX_LENGTH = 200;
+export const CONTEXT_MAX_LENGTH = 2000;
 export const TITLE_MAX_LENGTH = 70; // YouTube cuts longer titles in search and suggestions
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
